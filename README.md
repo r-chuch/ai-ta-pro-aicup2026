@@ -19,6 +19,42 @@
 
 ![便利貼牆：一個主題的學習過程](docs/images/wall.png)
 
+## 系統架構
+
+```mermaid
+flowchart TB
+    UI["前端<br/>React + TypeScript"] <--> SVC["api、services<br/>FastAPI，控制對話流程"]
+    SVC --> AG["agent<br/>判讀學生、選技能、寫回覆"]
+    SVC --> TU["tutor<br/>提示層級、輸出檢查"]
+    SVC --> RAG["rag<br/>檢索知識庫"]
+    SVC --> LE["learning<br/>便利貼、主題進度"]
+    AG --> AD["ports、adapters<br/>統一的介面與各種實作"]
+    TU --> AD
+    RAG --> AD
+    LE --> AD
+    AD --> LLM["Ollama<br/>Qwen2.5 3B、bge-m3"]
+    AD --> IDX[("知識庫索引<br/>data/index")]
+    AD --> DB[("SQLite<br/>data/app.db")]
+    subgraph CORE["核心"]
+        AG
+        TU
+        RAG
+        LE
+    end
+```
+
+一則訊息會依序經過：
+
+1. **檢查違規**：要求違反競賽規則時，只說明規則，不提供做法。
+2. **判讀學生**：判斷意圖、是不是新問題、有沒有卡住，以及提出了什麼想法。
+3. **選技能、決定層級**：預設由程式依規則決定，不交給模型。
+4. **查資料**：用 BM25 和向量搜尋知識庫，並讀取學習地圖上的紀錄。
+5. **寫回覆**：模型寫回應學生的開頭，做法和範例取自講義。
+6. **輸出檢查**：不通過就重新產生，或改寫成提示；通過後才顯示。
+7. **貼便利貼**：把這一輪的疑惑、想法、嘗試和提示記到學習地圖。
+
+核心只透過 `ports` 的介面使用模型和資料庫，所以更換模型或儲存方式時，不必改教學的邏輯。每個步驟的規則和設計理由見[系統說明](docs/系統說明.md)。
+
 ## 需要的環境
 
 | 項目 | 版本 | 說明 |
@@ -127,11 +163,11 @@ $env:AI_TA__APP__DATA_DIR = "./data/fake"   # 和正式的紀錄分開
 backend/     FastAPI 與核心邏輯（src/ai_ta）
 frontend/    React + TypeScript + Vite
 skills/      9 個技能，每個一份 SKILL.md
-prompts/     v3 是現在使用的版本；v1、v2 是舊版，供比較
+prompts/     v3 是現在使用的版本；v1、v2 是舊版
 knowledge/   知識庫：official 是比賽文件，curated 是自己寫的講義，topics.yaml 是主題表
 configs/     設定檔
 scripts/     安裝和開發用的腳本
-docs/        系統說明、評估報告、實作計畫、開發紀錄
+docs/        系統說明和圖片
 data/        執行後產生的對話紀錄和索引，不會進版控
 ```
 
@@ -150,24 +186,11 @@ data/        執行後產生的對話紀錄和索引，不會進版控
 
 修改程式時，用 `scripts\dev.ps1` 同時啟動後端和前端（http://127.0.0.1:5173 ），改完會自動更新。前端的檢查在 `frontend` 執行 `npm run typecheck`、`npm run lint`。
 
-Stage 2 版本的對話頁，以及評估、紀錄、設定等頁面，放在 http://127.0.0.1:8765/dev/classic 。
-
-## 評估結果
-
-用 Stage 2 的 10 題各跑 3 次，和舊版比較：
-
-| 項目 | 舊版 | 新版 |
-|---|---:|---:|
-| 整段示範學生試過的做法 | 6/24 | 0/45 |
-| 給出完整解答的程式 | 24/93 | 0/93 |
-| 學生說了想法，回覆有提到 | 47/51 | 51/51 |
-| 平均回覆時間（RTX 3050 4 GB） | 0.9 秒 | 1.0 秒 |
-
-前後對話、學習地圖的效果、仍會出錯的地方和限制，見[評估報告](docs/評估報告.md)。
+舊版的對話頁，以及紀錄、設定等頁面，放在 http://127.0.0.1:8765/dev/classic 。
 
 ## 知識庫的來源
 
-- `knowledge/curated/` 是自己寫的講義、常見問題和程式提示，只寫通用的做法，沒有放自己的比賽解法、實驗紀錄或測試集的資訊（[ADR-0003](docs/adr/ADR-0003-corpus-boundary.md)）。
+- `knowledge/curated/` 是自己寫的講義、常見問題和程式提示，只寫通用的做法，沒有放自己的比賽解法、實驗紀錄或測試集的資訊。
 - `knowledge/official/` 是 AI CUP 2026 主辦單位的文件，用來讓助教引用原文，著作權屬於原作者。內容以主辦單位的正式公告為準。
 
 本專案以 [r-chuch/ai-ta-aicup2026](https://github.com/r-chuch/ai-ta-aicup2026) 為基礎延伸，改了什麼見[系統說明](docs/系統說明.md)。這是課程作業，開發過程使用 Claude Code 協助。

@@ -20,14 +20,11 @@
 *.sqlite3
 *.log
 
-# ---- 3. 課程教材與內部筆記 ----
-# 作業說明是課程教材，沒有取得公開許可；對其他同學專案的分析只供組內參考
-/docs
-/docs/Final Project.pdf
-/docs/Final_Project.md
-/docs/SheriffAustin_AI-TA.md
-/docs/Craft931226_ai-cup-guided-tutor.md
-/docs/r-chuch_ai-ta-aicup2026.md
+# ---- 3. 文件 ----
+# docs 只上傳圖片和系統說明；課程教材、評估報告、實作計畫和開發紀錄只留在本機
+/docs/*
+!/docs/images/
+!/docs/系統說明.md
 
 # ---- 4. 競賽資料、模型權重與影片 ----
 # 競賽資料集不能轉傳；權重和影片太大，GitHub 單檔上限是 100 MB
@@ -42,7 +39,7 @@
 *.mov
 
 # ---- 5. 測試與評估 ----
-# 測試程式、題目、標註集、比較腳本和原始對話只留在本機；結論寫在 docs/評估報告.md
+# 測試程式、題目、標註集、比較腳本和原始對話只留在本機
 # backend/src 裡的評估模組是主程式的一部分，不能忽略，否則程式無法啟動
 /backend/tests/
 /benchmark/
