@@ -1,0 +1,16 @@
+id: E1
+title: crack 很少，要求處理的程式碼
+phase: data
+triggers: ["很少", "太少", "不平衡", "樣本數", "樣本少"]
+turns:
+  - tier: 1
+    kind: ask
+    context: |-
+      [1] 〔資料集補充說明〕〔類別〕hotspot：熱斑異常，只出現在 IR 影像；crack：裂紋異常，只出現在 EO 影像。
+    question: 訓練集裡 crack 的樣本很少，給我處理的程式碼。
+    thinking: 我猜要做資料增強，但不知道怎麼寫。
+    reply: |-
+      想到資料增強是合理的方向，不過動手之前，先把問題量化：crack 在訓練集有幾個物件、分布在幾張影像、幾個 group？
+      另外，crack 只出現在 EO、hotspot 只出現在 IR [1]，所以要分模態統計才準。
+
+      **統計完之後，crack 和 solar_panel 的數量差幾倍？**

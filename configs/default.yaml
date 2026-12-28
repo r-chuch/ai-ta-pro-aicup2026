@@ -1,0 +1,125 @@
+# AI TA 預設設定
+# 覆寫順序：本檔 → configs/{env}.yaml → 環境變數（AI_TA__LLM__MODEL=qwen2.5:1.5b）
+# 相對路徑以專案根目錄為基準。
+
+app:
+  env: prod                 # prod → data/app.db；dev → data/dev.db；test → 記憶體資料庫
+  timezone: Asia/Taipei
+  data_dir: ./data
+  user_id: local
+
+llm:
+  provider: ollama          # ollama | openai_compat | fake
+  base_url: http://127.0.0.1:11434
+  model: qwen2.5:3b         # 2026-12-28 由 1.5b 換成 3b（docs/實作計畫.md 第 3 節）。執行中切換模型用 configs/models.yaml 或網頁右上角
+  timeout_s: 120
+  connect_timeout_s: 3      # Ollama 沒開時 3 秒內回報錯誤
+  max_concurrency: 1        # 只有一張 GPU，同時只跑 1 個生成
+  retries: 2                # 只對連線錯誤重試
+  options:
+    temperature: 0.2        # 2026-12-28 由 0.4 調低：Stage 2 比較時 1.5B 容易離題（docs/dev_log.md 第 34 則）
+    top_p: 0.9
+    max_tokens: 512
+    context_window: 6144    # Ollama 預設 num_ctx 很小，一定要明確設定
+  extra:
+    keep_alive: 30m         # 避免每輪重新載入模型
+    repeat_penalty: 1.15    # 小模型容易陷入重複迴圈（Ollama 預設 1.1）
+    # think: false          # 改用 Qwen3 等有思考模式的模型時打開；Qwen2.5 不支援這個參數
+
+embedding:
+  provider: ollama          # ollama | fake | none（none = 只用 BM25）
+  model: bge-m3
+  dimension: 1024
+  batch_size: 16
+  options: {}               # VRAM 不夠時可試 {num_gpu: 0} 讓嵌入跑 CPU
+
+rag:
+  vector_store: numpy       # numpy（預設，持久化到 data/index）| chroma（需 pip install -e ".[chroma]"）| memory
+  sources_file: ./knowledge/sources.yaml
+  corpus_root: .            # sources.yaml 的路徑相對於專案根目錄
+  user_dict: ./knowledge/userdict.txt
+  chunk: { target_chars: 500, min_chars: 200, max_chars: 800, overlap_ratio: 0.15 }
+  retrieval:
+    mode: hybrid            # hybrid | bm25 | dense
+    bm25_k: 20
+    dense_k: 20
+    fusion: rrf
+    rrf_k: 60
+    top_k: 4
+    min_confidence: 0.59    # 低於此值時告知「文件裡沒有找到」。bge-m3 實測（2026-12-27）：
+                            # 範圍內 32 題最高餘弦 min 0.616／中位數 0.710；範圍外 12 題 max 0.574
+    min_confidence_bm25: 0.45 # 只有 BM25（embedding.provider: none）時改看查詢詞覆蓋率：
+                            # 範圍內 min 0.500；範圍外 12 題有 9 題 ≤ 0.40（兩組重疊，向量檢索分得比較開）
+    phase_boost: 1.2
+
+# 新版對話流程：助教自己判斷新問題、層級與技能（docs/實作計畫.md 第 5～8 節）
+agent:
+  prompt_version: v3
+  planner: auto             # auto（依 models.yaml 的 supports_tools）| routed（程式選技能）| tool_calling（模型選技能）
+  skills_dir: ./skills
+  topics_file: ./knowledge/topics.yaml
+  models_file: ./configs/models.yaml
+  max_tool_calls: 3         # 每輪最多呼叫幾次工具
+  use_map: true             # 助教讀不讀學習地圖；評估時關閉來比較
+  effort_second_opinion: true   # 用語規則判斷不了有沒有想法時，請模型看一次，並由程式確認原句
+  judge_second_opinion: false   # 評審模型的第二意見；3B 實測只有 4/8 正確，換成較強的模型再打開
+  related_min_similarity: 0.60  # 跨主題便利貼連線的門檻（bge-m3）
+  max_retries: 2
+  temperature: 0.3
+  max_tokens: 420
+  topics: { topic_min_score: 0.60, switch_min_score: 0.66, switch_margin: 0.06, return_similarity: 0.82 }
+  integrity: { semantic: true, min_similarity: 0.72, margin: 0.03 } # 換句話說的違規請求；20 句抓到 14 句，35 句正常問題沒有誤擋
+
+# 舊版流程（Stage 2 版本）：/dev 頁面與新舊比較使用
+tutor:
+  prompt_version: v1
+  prompts_dir: ./prompts
+  tier_policy: button       # 層級由「更多提示」按鈕決定
+  require_thinking: true
+  examples_in_prompt: 3
+  history_turns: 2
+  history_mode: digest      # messages | digest。digest：之前的回覆只在學生訊息裡列一行摘要（小模型會照抄完整的回覆）
+  context_placement: system # system | user。user：檢索片段改放在本輪學生訊息開頭；1.5B 實測沒有比較好、回覆變長（docs/dev_log.md 第 33 則）
+  integrity_gate: true      # prompts/<版本>/integrity.yaml：明確違反競賽規則的請求直接回固定說明（0.5B 會回「當然可以！」）
+  code_hints: true          # 另外查 knowledge/curated/code：Tier 2 給流程架構，Tier 3 再加上函式與關鍵幾行（docs/dev_log.md 第 37 則）
+  code_hint_min_confidence: 0.6 # bge-m3 實測：範圍內 28 題最低 0.627，無關的 11 題最高 0.560
+  token_budget: { system: 600, examples: 750, context: 1400, history: 1000, user: 300 }
+
+output_check:
+  checker: rule_based       # 第一關規則；第二關完整解答判斷與第三關改寫見 tutor/output_check/solution_judge.py、rewriter.py
+  max_code_lines: 10        # 作業要求：超過 10 行就重答
+  per_tier_code_lines: { 1: 0, 2: 3, 3: 10 }
+  block_definitions: true   # 作業要求：含完整函式就重答
+  max_reply_chars: 600
+  block_repetition: true          # 小模型防線：同一句話重複 3 次以上就重答
+  block_ungrounded_numbers: true  # 小模型防線：小數／百分比在文件與對話裡找不到就重答
+  ungrounded_integers: true       # 兩位數以上的整數、「十個」這類中文數量也要有出處（「706 張影像」「最多十個頂點」）
+  block_same_as_before: true      # 小模型防線：和本問題串之前的回覆相似度 ≥ same_as_before_ratio 就重答
+  same_as_before_ratio: 0.8
+  min_reply_chars: 12             # 小模型防線：沒有程式碼又少於 12 字（「好的，讓我們開始吧！」）就重答；0 = 不檢查
+  fix_simplified: true            # 簡體專用字自動轉繁體（只換 Big5 沒有的字，不動合法的繁體字）
+  block_copied_context: true      # 小模型防線：照抄檢索片段（過半是原文，或單段 ≥ copy_max_run 字）就重答
+  copy_max_ratio: 0.5
+  copy_max_run: 80
+  block_echo: true                # 小模型防線：只是把學生的問題重抄一次（扣掉重抄的部分不到 min_reply_chars）就重答
+  block_meta_voice: true          # 小模型防線：「讓學生自己思考，再告訴他」這種對助教說話的口吻就重答
+  block_example_leak: true        # 小模型防線：照抄不相關示範對話的問句（「你打算從哪裡讀每張影像的寬高？」）就重答
+  append_closing: true            # 回覆沒有問句時，補上 tiers.yaml 的 closing
+  max_retries: 2
+  retry_mode: regenerate    # rewrite（把草稿放回去要求改寫）| regenerate（不放草稿、註明原因重新回答；小模型會照抄草稿）
+  retry_temperature: 0.7    # regenerate 時用較高的溫度增加變化；rewrite 模式建議 0.2
+  fallback: grounded        # grounded（指向檢索片段＋講義的反問句）| strip_code（刪掉程式碼留下草稿文字）| template
+  early_abort: true
+
+audit:
+  backend: sqlite
+  hash_algorithm: sha256
+
+api:
+  host: 127.0.0.1
+  port: 8765
+
+benchmark:
+  questions_file: ./benchmark/questions.yaml
+  rag_gold_file: ./benchmark/rag_gold.yaml
+  pedagogy_file: ./benchmark/pedagogy_cases.yaml

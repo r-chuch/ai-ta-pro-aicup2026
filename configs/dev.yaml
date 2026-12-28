@@ -1,0 +1,4 @@
+# 開發環境：紀錄寫到 data/dev.db，不混進正式的作業紀錄（data/app.db）。
+# 沒有 GPU 或沒開 Ollama 時，用 AI_TA__LLM__PROVIDER=fake 與 AI_TA__EMBEDDING__PROVIDER=fake 開發 UI。
+app:
+  env: dev

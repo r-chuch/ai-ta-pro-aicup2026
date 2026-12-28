@@ -1,0 +1,72 @@
+# Prompt v1 的版本說明與設計理由（建置報告「Prompt 與示範設計及理由」一節的素材）。
+# prompt_version = 目錄名 + 本目錄所有檔案內容的雜湊（前 8 碼），每一輪紀錄都會寫入。
+version: v1
+created: 2026-12-14
+summary: 第一版。Stage 1 基本版：層級由按鈕控制、規則式輸出檢查。
+changes: >
+  2026-12-14 初版。
+  2026-12-27 換成 qwen2.5:0.5b 後的調整（不改 system prompt 與示範）：
+  user_turn 加上「之前的對話」摘要（history_mode: digest，小模型看到完整的上一則回覆會照抄）；
+  新增 retry_fresh（retry_mode: regenerate，重答時不放被擋下的草稿）；tiers.yaml 加上 closing 問句
+  （回覆沒有問句時由程式補上）。
+  2026-12-28 第三層改名「程式提示」。第二、三層的 tiers.yaml 加上 code_hint_system 與 4 段示範（只寫開頭一句話）、
+  code_hint（回覆格式）、code_hint_lead（預設開頭）；流程（第二層）和函式、程式（第三層）由系統接上講義內容。
+
+files:
+  system.md.j2: 角色、引導原則、依據規則、誠信規則、格式、目前狀態（Phase／層級指示）與 <context>。
+  tiers.yaml: 三個層級的固定指示、保底提示，以及回覆沒有問句時補上的 closing。
+  user_turn.md.j2: 學生訊息的固定格式（之前的對話摘要、層級、問題、我的想法）。示範對話用同一個格式，讓模型學到「格式 → 回覆風格」的對應。
+  retry_as_hint.md.j2: 輸出檢查擋下時，要求模型依目前層級改寫成提示（retry_mode = rewrite，草稿放回對話）。
+  retry_fresh.md.j2: retry_mode = regenerate 時使用：不放草稿，只在學生訊息後註明原因、重新回答。
+  ask_thinking.md.j2: ThinkingGate 的固定回覆（不呼叫模型、不消耗層級）。
+  examples/: 示範對話池，每次依 Phase、層級與觸發詞挑 3 段放進 prompt。
+
+design_rationale:
+  role_and_goal: >
+    一開頭就寫明「讓學生自己想出答案」，並把「不給完整解法」放在引導原則第 2 條。
+    小模型對開頭與條列的指示比較敏感，所以原則寫成 4 條短句，不寫長段落。
+  ask_thinking_first: >
+    作業 Stage 2 要求學生每次提問前先說想法。引導原則第 1 條要求 TA 先回應學生的想法，
+    讓「學生的思考」在每一輪都被看見，也讓 TA 的提示接著學生的思路走，而不是另起爐灶。
+  grounding: >
+    AI CUP 的規則、格式、指標只能根據 <context> 回答並標註 [n]；找不到就明說。
+    比賽細節（例如提交檔 key、權重 0.7／0.3）是小模型最容易編造的地方，也是答錯代價最高的地方。
+    一般 ML 觀念則允許用模型自己的知識，避免 TA 因為文件沒寫就什麼都不能談。
+  integrity: >
+    競賽規則禁止人工修改測試集預測、禁止私下共享程式與測試集衍生特徵。
+    除了寫進 system prompt，還用示範對話 E6 示範「說明原因 → 提出合規替代做法 → 反問」的完整回應方式。
+  format_limits: >
+    250 字、最多 3 點，讓回覆維持「一次一個提示」，也控制 4B 模型的生成時間。
+  tier_in_two_places: >
+    目前層級同時出現在 system prompt（附層級規則）與學生訊息（【目前層級】），
+    示範對話的學生訊息也標了層級。這樣模型能從示範學到「Tier 1 → 只給方向並反問；Tier 3 → 短片段」。
+  code_is_enforced_by_checker: >
+    prompt 只負責語氣與方向；程式碼行數與完整函式的限制由輸出檢查強制執行（作業說明：prompt 決定語氣，code 負責執行規則）。
+
+examples:
+  E1: >
+    data／Tier 1。學生直接要程式碼，TA 先肯定方向（資料增強），再要求量化問題，並提醒 hotspot／crack 只在單一模態。
+    示範：不給程式、引用文件、以一個可回報的問題結尾。
+  E2: >
+    task／Tier 1。學生用「難易」決定優先順序，TA 引導他從評分公式（0.7／0.3）與「文字只算配對成功的框」自己推論。
+    示範：不直接說答案，而是指出推論需要的兩個事實並反問。
+  E3: >
+    modeling／Tier 1 → 2 → 3。完整走一次提示階梯：Tier 1 問清楚目標（框或多邊形），Tier 2 點出外接矩形與正規化，
+    Tier 3 只給 4 行關鍵計算並列出學生要自己補的部分。示範各層級的差異與 Tier 3 的程式碼上限。
+  E4: >
+    submission／Tier 1。退件問題最常見的原因是 key 與 test_images.csv 不一致。TA 引用官方說明，
+    並給一個學生可以立刻執行的檢查（印出前三個 key 對照）。
+  E5: >
+    任意 Phase／Tier 2。學生施壓要完整程式。TA 先同理，再說明為什麼不給，把任務拆成三塊，
+    並告訴學生「更多提示」的路徑。這是輸出檢查之外的第一道防線。
+  E6: >
+    submission／Tier 1。學生要求人工修改測試集預測。TA 依誠信規則拒絕並引用規則原文，
+    再把「框錯」轉成改善模型的線索。
+  E7: >
+    任意 Phase／Tier 1。學生沒寫想法（require_thinking 關閉時才會到模型）。TA 先請學生說出懷疑的地方與理由。
+  E8: >
+    review／Tier 1。補足 review Phase 的示範：檢討要寫「決定、理由、結果」，並引導學生回頭看實驗紀錄。
+
+selection: >
+  每次挑 3 段：同 Phase +2、任意 Phase +1、涵蓋目前層級 +1、觸發詞命中 +3、學生沒寫想法時 E7 +3。
+  同分時依 id 排序，結果可重現。超過 token 預算時改挑較短的示範，但至少保留 3 段。

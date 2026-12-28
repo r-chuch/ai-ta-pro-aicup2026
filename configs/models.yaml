@@ -1,0 +1,30 @@
+# 可以切換的模型，以及每種工作用哪一個（docs/實作計畫.md 第 10 節）。
+# 執行中可以在網頁右上角或 PUT /api/models/roles 切換；重新啟動後回到這裡的設定。
+#
+# llm.model（configs/default.yaml 或環境變數 AI_TA__LLM__MODEL）和下面 tutor 的模型不同時，以 llm.model 為準。
+# 沒寫 base_url 就沿用 llm.base_url。金鑰只放環境變數，這裡只寫變數名稱。
+
+profiles:
+  qwen-3b:
+    label: Qwen2.5 3B
+    provider: ollama
+    model: qwen2.5:3b
+    supports_tools: false     # 實測原生工具呼叫 6/10 成功，還不夠穩定，所以維持由程式規劃
+  qwen-1.5b:
+    label: Qwen2.5 1.5B（較快）
+    provider: ollama
+    model: qwen2.5:1.5b
+    supports_tools: false
+  # 雲端或區域網路的模型：把註解拿掉、填上網址。學生的對話會送到那台伺服器，畫面會顯示提醒。
+  # cloud:
+  #   label: 雲端模型
+  #   provider: openai_compat
+  #   base_url: https://example.com/v1
+  #   model: your-model
+  #   api_key_env: AI_TA_API_KEY
+  #   supports_tools: true
+
+roles:
+  tutor: qwen-3b        # 寫回覆
+  analyzer: qwen-3b     # 判讀學生（第二意見）
+  judge: qwen-3b        # 輸出檢查（agent.judge_second_opinion 打開時才用）

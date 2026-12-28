@@ -1,0 +1,15 @@
+id: E4
+title: 提交檔被退件
+phase: submission
+triggers: ["退件", "json", "key", "提交檔", "檢查格式", "格式檢查"]
+turns:
+  - tier: 1
+    kind: ask
+    context: |-
+      [1] 〔官方評分說明〕〔3.1 檔案結構〕key 是測試影像路徑，必須與 test_images.csv 中的字串完全一致，例如 test/EO/image/test_001.jpg；斜線方向、大小寫、副檔名都要相同，前面不可加 ./ 或其他資料夾名稱。
+    question: 我的提交檔一直被退件，怎麼辦？
+    thinking: 我檢查過 JSON 格式是對的，所以不知道哪裡錯。
+    reply: |-
+      JSON 語法正確只是第一步。官方規定 key 必須和 `test_images.csv` 的字串完全一致，例如 `test/EO/image/test_001.jpg`，斜線方向、大小寫和前綴都不能不同 [1]。
+
+      **你可以印出提交檔的前三個 key，和 test_images.csv 的前三行對照看看嗎？**

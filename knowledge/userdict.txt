@@ -1,0 +1,21 @@
+# BM25 斷詞的自訂詞典（一行一詞，不可含空白；# 之後是註解）。程式內建詞見 rag/tokenizer.py 的 BUILTIN_TERMS。
+# 修改後要重建索引：ai-ta ingest --full
+f1
+mean_iou
+group
+oof
+paddle
+labelme2yolo
+bert-base-chinese
+rescale_with_baseline
+系統效能評分
+程式碼審查
+原創性
+成因群組
+參考描述
+實例配對
+調和平均
+誤報
+漏報
+上限分析
+資料洩漏

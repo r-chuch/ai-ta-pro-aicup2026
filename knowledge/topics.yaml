@@ -1,0 +1,807 @@
+# 20 個學習主題：分層提示、輸出檢查、學習地圖共用這一份。
+#
+# 欄位
+#   id / title / phase   主題代號、名稱、比賽階段（task、data、modeling、submission、review）
+#   neighbors            相鄰主題。討論延伸到相鄰主題時，仍當作同一題
+#   lectures             對應的講義（doc id），檢索時優先
+#   keywords             判斷主題用的關鍵詞（中英文、口語）
+#   phrases              學生常見的問法，用來比對語意
+#   look_at / ask        第 1 層：該看哪裡（不說出技巧名稱）、要問的問題
+#   techniques           第 2、3 層可以給的技巧
+#     name / pick        名稱、二選一時的簡短說法
+#     tried              學生說過這些字，代表已經想到或試過（正規表示式）
+#     why / watch        為什麼有用、要注意的副作用
+#     code_hint          第 3 層用的程式提示（knowledge/curated/code/程式提示.md 的小節名稱）
+#   solutions            這一題「完整解答」的必要步驟。回覆的程式碼涵蓋全部步驟就會被擋下
+#                        key: true 的步驟在改寫成提示時一定留給學生補；沒有標示就留後半的步驟
+#   review_points        解決後請學生整理的重點
+#
+# 內容依據官方文件與自編講義。修改後執行 pytest，會檢查欄位、相鄰關係與程式提示名稱。
+version: 1
+
+topics:
+  # ---------------------------------------------------------------- 任務理解
+  - id: goal
+    title: 比賽目標與類別
+    phase: task
+    neighbors: [score, rules, explore, labels]
+    lectures: [methods-00]
+    keywords: [比賽目標, 任務, 類別, hotspot, crack, solar_panel, 熱斑, 裂紋, 裂痕, 根因, EO, IR, 可見光, 熱影像是什麼, 起步, 入門, 第一次參加]
+    phrases:
+      - 這個比賽到底要做什麼？
+      - 三個類別分別是什麼意思？
+      - 我第一次參加，要從哪裡開始？
+      - EO 和 IR 有什麼不同？
+      - hotspot 跟 crack 差在哪裡？
+    look_at: 先弄清楚每張影像要交出什麼：有哪些類別、框的是什麼範圍、哪些框還要寫文字
+    ask: 用自己的話說說看，一張影像的預測結果裡要包含哪些東西？
+    techniques:
+      - id: read-one-pair
+        name: 挑一組同檔名的 EO 和 IR 影像對照著看
+        pick: 先看一組實際的影像和標註
+        tried: ['看過影像', '看了影像', '看過標註', '對照.{0,6}(EO|IR)']
+        why: 同一片模組在兩種影像裡看到的異常不一樣，看過實物就知道三個類別各代表什麼
+        watch: 異常也是框整片模組，不是只框瑕疵的位置
+      - id: list-output
+        name: 列出每個預測物件要有的欄位
+        pick: 先列出要交出的欄位
+        tried: ['列出.{0,6}欄位', '欄位.{0,4}(整理|列)']
+        why: 知道最後要交什麼，才能反推需要哪些模型和步驟
+        watch: 異常的框另外要寫根因文字，正常模組不用
+    review_points: [三個類別各出現在哪一種影像, 異常的框要框住什麼範圍, 哪些框需要寫 reason]
+
+  - id: score
+    title: 總分組成
+    phase: task
+    neighbors: [goal, tiou, reason, threshold]
+    lectures: [methods-01]
+    keywords: [總分, 評分, 計分, 分數怎麼算, 權重, 0.7, 0.3, F1_TIoU, F1_TEXT, 優先順序, 先做哪個, 佔比, BERTScore, 調和平均, 加權]
+    phrases:
+      - 總分怎麼算？
+      - 我應該先把力氣花在定位還是根因文字？
+      - hotspot 和 crack 要先做哪一個比較划算？
+      - 為什麼 F1_TEXT 是 0？
+      - 每多對一個框，總分會變多少？
+    look_at: 先看總分由哪幾個部分組成，以及文字分數要成立需要什麼前提
+    ask: 你目前各項分數裡哪一個最低？把它提高一點，對總分的影響有多大？
+    techniques:
+      - id: split-score
+        name: 把總分拆開，估算每一項進步能多拿多少分
+        pick: 先估算每一項進步值多少分
+        tried: ['拆開', '估算', '算過.{0,8}分', '多拿.{0,4}分']
+        why: 三個類別在定位分數裡份量一樣，標註數量少的類別，多對一個框的影響反而比較大
+        watch: 各類別的標註數量要用自己驗證集的數字
+        code_hint: 估算多對一個框，總分會變多少
+      - id: check-prerequisite
+        name: 確認根因文字有沒有被計分的機會
+        pick: 先確認文字分數的前提有沒有達到
+        tried: ['配對', 'IoU.{0,6}0\.5']
+        why: 根因文字只看配對成功的異常框，框不準時文字寫得再好也拿不到分
+        watch: 任何一個成因類別完全沒有配對成功，文字分數就會歸零
+    solutions:
+      - name: 估算多對一個框的影響
+        steps:
+          - {name: 目前的 F1, any: ['2\s*\*\s*[\w\[\]"''.]*tp']}
+          - {name: 多對一個之後的 F1, any: ['tp[\w\[\]"''.]*\s*\+\s*1', '\+\s*1\)\s*/']}
+          - {name: 差距乘上類別權重, any: ['\)\s*\*\s*\w*weight', '\*\s*0\.23', 'gain\s*=\s*[^_\s]']}
+    review_points: [總分由哪兩項組成、各佔多少, 為什麼通常先處理定位, 哪些情況會讓文字分數歸零]
+
+  - id: tiou
+    title: TIoU 與定位分數
+    phase: task
+    neighbors: [score, polygon, threshold]
+    lectures: [methods-01, methods-13]
+    keywords: [TIoU, IoU, 定位分數, 重疊, 交集, 聯集, 覆蓋率, 框得準, 部分分數, precision 分數, recall 分數, 本機評分]
+    phrases:
+      - TIoU 和一般的 IoU 差在哪裡？
+      - IoU 要怎麼算？
+      - 框沒有完全蓋住模組會怎麼扣分？
+      - 我要怎麼自己寫本機評分程式？
+      - 送正矩形會不會比較吃虧？
+    look_at: 先看重疊程度是怎麼換成分數的：框太小、框太大、框到隔壁，各會少掉哪一部分
+    ask: 挑一個你的預測框，它和標註相比是太小、太大，還是歪到隔壁？
+    techniques:
+      - id: manual-case
+        name: 拿一片模組，用兩種框各算一次重疊程度
+        pick: 先用一片模組比較兩種框
+        tried: ['算過.{0,6}(IoU|重疊)', '比較.{0,8}(框|矩形)']
+        why: 這個比賽依重疊程度給部分分數，沒有過了某個門檻就滿分這回事，算一次就能感覺到差別
+        watch: 一般 IoU 只是其中一部分，沒蓋滿和蓋到隔壁都會再扣一次
+        code_hint: 計算兩個多邊形的重疊程度
+      - id: check-with-example
+        name: 用官方說明裡的小算例核對自己的評分程式
+        pick: 先用官方的小算例核對程式
+        tried: ['小算例', '官方.{0,6}(例子|算例)', '核對.{0,6}程式']
+        why: 算例有標準答案，數字對得上，之後調參數才有意義
+        watch: 分母是整個驗證集的總數，不是每張影像各算再平均
+    solutions:
+      - name: 計算兩個框的 IoU
+        steps:
+          - {name: 交集, any: ['\.intersection\(', 'min\([^)]*\)\s*-\s*max\(', 'np\.minimum', 'torch\.min\(']}
+          - {name: 聯集, any: ['\.union\(', 'area\w*\s*\+\s*\w*area[^\n]*-', '\+[^\n]*-\s*inter']}
+          - {name: 相除, any: ['inter\w*\s*/', '\.area\s*/', '/\s*\(?\s*\w*union']}
+    review_points: [TIoU 和一般 IoU 的差別, 框太大和框到隔壁各會怎麼扣分, IoU 0.5 用在哪裡]
+
+  - id: rules
+    title: 規則與時程
+    phase: task
+    neighbors: [goal, upload, records]
+    lectures: [official-rules, official-overview]
+    keywords: [規則, 規定, 時程, 日期, 截止, 報名, 組隊, 人數, 幾次, 外部資料, 預訓練模型, 額外資料, 授權, 獎狀, 帳號, 可以用嗎, 違規, 討論區]
+    phrases:
+      - 比賽可以用外部資料或預訓練模型嗎？
+      - 一隊最多幾個人？
+      - 比賽什麼時候截止？
+      - 可以人工檢查測試集嗎？
+      - 用別人的方法要怎麼註明？
+    look_at: 先找到規則原文裡和你要做的事最接近的那一條，看它要求什麼、禁止什麼
+    ask: 你打算做的事，和規則裡的哪一條最有關？
+    techniques:
+      - id: list-resources
+        name: 列一張外部資源清單
+        pick: 先列出用到的外部資源
+        tried: ['清單', '列出.{0,8}(資源|來源|授權)']
+        why: 規則允許使用額外資料和預訓練模型，但最終報告要說明名稱、來源、授權和用途
+        watch: 有使用爭議時由主辦單位決定，不確定就先問
+      - id: ask-official
+        name: 把不確定的地方整理成一句話，到官方討論區確認
+        pick: 先整理問題去問主辦單位
+        tried: ['問過.{0,6}主辦', '討論區']
+        why: 規則沒寫清楚的地方，只有主辦單位的說法算數
+        watch: 競賽期間不能私下交換程式碼、權重或測試集資訊
+    review_points: [可以使用哪些外部資源、要怎麼說明, 測試資料有哪些事不能做, 每天的上傳次數]
+
+  # ---------------------------------------------------------------- 資料
+  - id: explore
+    title: 資料探索
+    phase: data
+    neighbors: [goal, labels, split, imbalance, thermal]
+    lectures: [methods-02]
+    keywords: [資料探索, EDA, 統計, 分布, 看資料, 數量, 解析度, 影像大小, 抽查, 幾張, group 分布]
+    phrases:
+      - 拿到資料之後要先看什麼？
+      - 要怎麼統計每個類別有幾個？
+      - 我想知道訓練集長什麼樣子
+      - 資料探索要做到什麼程度？
+      - 怎麼看標註畫得對不對？
+    look_at: 先確認你對資料的理解和實際內容一不一樣，再決定模型
+    ask: 目前你對這份資料最不確定的是哪一件事？
+    techniques:
+      - id: count-labels
+        name: 分開 EO 和 IR，統計各類別的框數和影像數
+        pick: 先統計各類別的數量
+        tried: ['統計', '數過', '算過.{0,6}數量', '畫.{0,4}(長條|分布)']
+        why: 有幾個樣本、分布在多少影像裡，會決定後面怎麼切驗證集和處理不平衡
+        watch: 影像和標註檔對不上時，程式常常會默默漏掉，要另外檢查數量
+        code_hint: 統計各類別的數量和影像數
+      - id: draw-labels
+        name: 把標註畫回影像，抽幾張檢查
+        pick: 先把標註畫出來看
+        tried: ['畫(回|出|在).{0,8}(影像|標註|圖)', '抽查']
+        why: 座標、類別有沒有讀錯，用眼睛看最快
+        watch: 異常是框整片模組；EO 和 IR 的座標不能互用
+        code_hint: 把預測畫回影像檢查
+    solutions:
+      - name: 統計各類別的數量
+        steps:
+          - {name: 找出所有標註檔, any: ['glob\(', 'iterdir\(', 'listdir\(', 'os\.walk']}
+          - {name: 讀 JSON, any: ['json\.loads?\(']}
+          - {name: 取出類別, any: ['\[["'']label["'']\]', 'get\(["'']label["'']']}
+          - {name: 累加, any: ['\.update\(', '\+=\s*1', '\.get\([^)]*\)\s*\+', 'Counter\(\s*[^)\s]', 'value_counts']}
+      - name: 把標註和預測畫回影像
+        steps:
+          - {name: 讀影像, any: ['imread\(', 'imdecode\(', 'Image\.open\(']}
+          - {name: 畫標註, any: ['in\s+gt\w*[\s\S]{0,80}(polylines|rectangle|polygon)']}
+          - {name: 畫預測, any: ['in\s+pred\w*[\s\S]{0,80}(polylines|rectangle|polygon)']}
+          - {name: 存檔, any: ['imwrite\(', '\.save\(', 'savefig\(']}
+    review_points: [數量最少的類別有多少、集中在哪裡, 標註框的是什麼範圍, 哪個發現會影響後面的做法]
+
+  - id: labels
+    title: 標註格式
+    phase: data
+    neighbors: [goal, explore, detector, polygon]
+    lectures: [official-dataset, methods-02]
+    keywords: [labelme, 標註, 標註格式, json, shapes, points, polygon 標註, shape_type, 頂點, 標註檔, 漏標, 標註不完整]
+    phrases:
+      - labelme 的 JSON 要怎麼讀？
+      - 標註檔裡的 points 是什麼？
+      - reason 欄位在哪裡？
+      - 標註好像有漏標，要怎麼辦？
+      - EO 和 IR 的標註可以共用嗎？
+    look_at: 先打開一個標註檔，看一個物件由哪些欄位組成，座標是相對於哪一張影像
+    ask: 你打開的標註檔裡，一個異常物件有哪些欄位？和正常模組差在哪裡？
+    techniques:
+      - id: read-one-file
+        name: 先讀一個標註檔，把每個物件的類別和頂點印出來
+        pick: 先讀一個標註檔看內容
+        tried: ['印出', '打開.{0,6}(json|標註)', '讀(過|了|到).{0,6}標註']
+        why: 看過一個檔案的結構，再寫迴圈處理全部檔案比較不會錯
+        watch: 每張影像的座標只對自己有效，EO 和 IR 不能混用
+        code_hint: 統計各類別的數量和影像數
+      - id: check-missing
+        name: 找出可疑但沒有標註的模組，另外列出來
+        pick: 先找出疑似漏標的模組
+        tried: ['漏標', '沒有標', '標註不完整']
+        why: 沒標到的異常會被當成正常樣本，模型會學到相反的答案
+        watch: 可疑的模組可以先設成忽略，不要自己改測試資料
+    review_points: [一個標註物件有哪些欄位, 座標的原點和單位, 漏標會造成什麼影響]
+
+  - id: split
+    title: 驗證集切分
+    phase: data
+    neighbors: [explore, imbalance, gap, training]
+    lectures: [methods-03, methods-13]
+    keywords: [驗證集, 切分, 隨機切, "8:2", group, 分組, 資料洩漏, 洩漏, KFold, 交叉驗證, OOF, train_groups, 同一組]
+    phrases:
+      - 驗證集要怎麼切？
+      - 隨機切 8:2 可以嗎？
+      - 為什麼要依 group 切？
+      - group 太少要怎麼辦？
+      - 交叉驗證要切幾折？
+    look_at: 先看哪些影像其實是同一次連續拍攝的，它們分在訓練和驗證兩邊會發生什麼事
+    ask: 你的驗證集裡，有多少影像和訓練集來自同一次拍攝？
+    techniques:
+      - id: group-split
+        name: 依 group 切分，同一組不拆到兩邊
+        pick: 先依 group 切一次
+        tried: ['依.{0,3}group', '按.{0,3}group', 'group\s*切', 'GroupKFold', '同一組.{0,6}(不|同)']
+        why: 同一個 group 的影格幾乎長得一樣，拆到兩邊會讓驗證分數偏高
+        watch: 切完要確認每一份驗證集裡都有異常，不然那一份的分數沒有意義
+        code_hint: 驗證集切分：同一個 group 不能拆到兩邊
+      - id: leave-one-group
+        name: 每次留下一整組有異常的 group 當驗證
+        pick: 先留一整組出來驗證
+        tried: ['留一', 'LeaveOneGroup', '整組.{0,4}(留|驗證)']
+        why: 異常只集中在少數幾個 group 時，這樣比較接近沒看過的場景
+        watch: 每次的分數會跳動，要看好幾組的平均
+        code_hint: 驗證集切分：同一個 group 不能拆到兩邊
+    solutions:
+      - name: 依 group 切分驗證集
+        steps:
+          - {name: 分組切分器, any: ['GroupKFold', 'LeaveOneGroupOut', 'GroupShuffleSplit']}
+          - {name: 帶入 group 切分, any: ['\.split\([^)]*group']}
+          - {name: 檢查兩邊沒有相同的 group, any: ['set\([^)]*\)\s*&', 'isdisjoint\(', '&\s*set\(']}
+          - {name: 檢查每份都有異常, any: ['\w+\[va\w*\]\.sum', 'sum\(\)', 'Counter\(']}
+    review_points: [為什麼隨機切分數會偏高, 怎麼確認切得對, 少數類別集中時要注意什麼]
+
+  - id: imbalance
+    title: 類別不平衡
+    phase: data
+    neighbors: [explore, split, augment, threshold, score]
+    lectures: [methods-04]
+    keywords: [類別不平衡, 不平衡, 樣本很少, 樣本少, 太少, crack 很少, hotspot 很少, 少數類別, 過採樣, 複製影像, class weight, 類別權重, focal loss, oversampling]
+    phrases:
+      - 訓練集裡 crack 的樣本很少，該怎麼處理？
+      - hotspot 的數量太少，模型學不起來
+      - 模型幾乎都預測成 solar_panel
+      - 把有 crack 的影像複製很多份可以嗎？
+      - 類別不平衡要用什麼方法？
+      - 少數類別的 recall 很低怎麼辦？
+    look_at: 先弄清楚少數類別到底少到什麼程度，以及它們集中在哪些影像
+    ask: 數量最少的類別有幾個樣本？分布在幾個 group？
+    techniques:
+      - id: oversample
+        name: 讓含有少數類別的影像多出現幾次（過採樣）
+        pick: 讓少數類別的影像多出現幾次
+        tried: ['複製', '過採樣', 'oversampl', '重複.{0,6}(影像|樣本|次)', '多出現']
+        why: 模型看到少數類別的次數變多，比較不會忽略它們
+        watch: 重複太多次會讓模型記住同一批影像，誤報變多、precision 下降；只能重複訓練集
+        code_hint: 樣本太少：讓少數類別的影像多出現幾次（過採樣）
+      - id: class-threshold
+        name: 訓練不動，改成每個類別各自找信心門檻
+        pick: 每個類別各自找門檻
+        tried: ['分類別.{0,4}門檻', '(各自|每(個|一)類別?).{0,8}門檻', '調.{0,6}門檻', '門檻.{0,6}(調|改)']
+        why: 少數類別的信心分數通常偏低，用同一個門檻會把它們濾掉；這一步不用重新訓練
+        watch: 門檻只能在驗證集上找，最好選分數穩定的區間
+        code_hint: 每個類別各自找信心門檻
+      - id: loss-weight
+        name: 在 loss 加上類別權重
+        pick: 在 loss 加上類別權重
+        tried: ['類別權重', 'class.?weight', 'focal', 'loss.{0,8}權重', '加權']
+        why: 少數類別答錯時罰得比較重，不用複製影像
+        watch: 權重太大會讓誤報變多，這個比賽每個框都計入分母
+        code_hint: 樣本太少：在 loss 加上類別權重
+    solutions:
+      - name: 過採樣並寫出訓練清單
+        steps:
+          - {name: 判斷影像有沒有少數類別, any: ['if\s+.+\s+in\s+.+\s+else', 'if\s+.+\s+in\s+\w+']}
+          - {name: 重複影像路徑, key: true, any: ['\]\s*\*\s*\w+', 'extend\(', 'for\s+_\s+in\s+range']}
+          - {name: 打亂, any: ['shuffle\(']}
+          - {name: 寫出清單, any: ['write_text\(', 'writelines\(', '\.write\(']}
+      - name: 用抽樣權重過採樣
+        steps:
+          - {name: 算每個類別的數量, any: ['Counter\(', 'bincount', '\+=\s*1']}
+          - {name: 換成每筆的權重, any: ['1(\.0)?\s*/\s*\w+\[']}
+          - {name: 建立抽樣器, any: ['WeightedRandomSampler\(']}
+      - name: 在 loss 加上類別權重
+        steps:
+          - {name: 由數量算權重, any: ['(max|sum)\(\)\s*/\s*\w+', '1(\.0)?\s*/\s*\w*(count|n_)', '\*\*\s*-']}
+          - {name: 放進 loss, any: ['weight\s*=\s*\w+', 'pos_weight']}
+          - {name: 計算 loss, any: ['criterion\(', 'cross_entropy\(']}
+    review_points: [怎麼判斷不平衡有多嚴重, 你選的方法有什麼副作用, 怎麼確認少數類別真的變好]
+
+  - id: augment
+    title: 資料增強
+    phase: data
+    neighbors: [imbalance, thermal, training]
+    lectures: [methods-05]
+    keywords: [資料增強, 增強, augmentation, 翻轉, 旋轉, 亮度, 對比, 裁切, mosaic, mixup, 模糊, albumentations, 合成資料]
+    phrases:
+      - 資料增強要做哪些？
+      - 翻轉影像之後標註要怎麼辦？
+      - 可以調整熱影像的亮度嗎？
+      - 做了增強分數反而變低
+      - crack 適合哪些增強？
+    look_at: 先想測試影像可能和訓練影像有哪些不同，再看哪些變化不會改變標籤的意思
+    ask: 你想用增強補足的是哪一種差異？
+    techniques:
+      - id: geometry
+        name: 翻轉或旋轉影像，標註的頂點一起轉換
+        pick: 先做翻轉這類幾何變化
+        tried: ['翻轉', '旋轉', 'flip', 'rotate', '鏡像']
+        why: 模組的排列沒有固定方向，翻轉通常不會改變標籤的意思
+        watch: 標籤轉錯比不做增強更糟，轉完要畫回影像抽查；驗證集不要做增強
+        code_hint: 資料增強：影像和標註一起翻轉
+      - id: appearance
+        name: 小幅調整可見光影像的亮度和對比
+        pick: 先做亮度、對比這類外觀變化
+        tried: ['亮度', '對比', '模糊', '雜訊', '色調']
+        why: 可以模擬不同的天氣和拍攝時段
+        watch: 太強的模糊會把裂紋抹掉；熱影像的亮度代表溫度，不能隨便局部修改
+    solutions:
+      - name: 影像和標註一起翻轉
+        steps:
+          - {name: 翻轉影像, any: ['fliplr\(', 'flipud\(', 'cv2\.flip\(', '::-1\]']}
+          - {name: 換算頂點, any: ['\b[Ww]\w*\s*-\s*(1\s*-\s*)?\w*x', '\b[Hh]\w*\s*-\s*(1\s*-\s*)?\w*y', 'KeypointParams']}
+    review_points: [哪些增強不會改變標籤的意思, 標註怎麼跟著轉換, 怎麼確認增強有用]
+
+  - id: thermal
+    title: 熱影像處理
+    phase: data
+    neighbors: [explore, augment, detector]
+    lectures: [methods-06, methods-13]
+    keywords: [熱影像, 偽彩色, 灰階, 色盤, IR 前處理, 溫度, 正規化, pseudo, colormap, 轉灰階, 亮度公式, 熱點, 相對溫度]
+    phrases:
+      - 熱影像是偽彩色的，要怎麼前處理？
+      - 怎麼判斷一張圖是不是偽彩色？
+      - IR 影像要轉成灰階嗎？
+      - 轉灰階之後還是不準怎麼辦？
+      - 訓練集和測試集的熱影像不一樣
+    look_at: 先確認訓練和測試的熱影像是不是同一種形式，再想顏色和溫度的關係
+    ask: 你看過的熱影像裡，有哪幾種不同的顏色形式？
+    techniques:
+      - id: detect-color
+        name: 用三個顏色通道的差距分出灰階和偽彩色，再轉成同一種形式
+        pick: 先把兩種形式的影像分開
+        tried: ['轉.{0,3}灰階', '分.{0,6}(灰階|彩色)', '判斷.{0,6}偽彩色', 'cvtColor']
+        why: 只看過灰階的模型，直接看偽彩色影像時幾乎抓不到熱點
+        watch: 直接轉灰階只適合由暗到亮的色盤，彩虹色盤不適用
+        code_hint: 判斷偽彩色影像並轉成灰階
+      - id: relative-value
+        name: 不看絕對亮度，改比同一張影像裡模組之間的差距
+        pick: 改看同一張影像裡的相對差距
+        tried: ['相對', '同一張.{0,8}比', '中位數', '標準化']
+        why: 不同影像的場景和色盤差異會互相抵消
+        watch: 影像裡模組太少時，中間值不可靠
+        code_hint: 比較同一張影像裡每片模組的相對溫度
+    solutions:
+      - name: 判斷偽彩色並轉成灰階
+        steps:
+          - {name: 比較通道差距, any: ['max\(axis=2\)[\s\S]{0,60}min\(axis=2\)', 'np\.ptp\(']}
+          - {name: 用門檻判斷, any: ['mean\(\)\s*>\s*\w', '=\s*\w+\s*>\s*\w']}
+          - {name: 轉成灰階, any: ['COLOR_BGR2GRAY', 'COLOR_RGB2GRAY', 'cv2\.LUT\(', '0\.299']}
+      - name: 用相對溫度排序
+        steps:
+          - {name: 每片模組的代表值, any: ['percentile\(', '\.mean\(\)', 'np\.mean\(']}
+          - {name: 影像中位數, any: ['median\(']}
+          - {name: 換成相對差距, any: ['-\s*\w*med\w*\)\s*/', '-\s*np\.median\([^)]*\)\)\s*/']}
+          - {name: 排序, any: ['argsort\(', 'sorted\(']}
+    review_points: [怎麼判斷影像的形式, 為什麼色盤會影響轉換結果, 訓練和測試要怎麼保持一致]
+
+  # ---------------------------------------------------------------- 建模
+  - id: detector
+    title: 偵測模型與格式轉換
+    phase: modeling
+    neighbors: [labels, polygon, training, thermal]
+    lectures: [methods-07]
+    keywords: [YOLO, 偵測模型, 模型選擇, 轉成 YOLO, txt, 正規化座標, 預訓練權重, 影像尺寸, imgsz, 分開訓練, 一個模型, 兩個模型, baseline, data.yaml]
+    phrases:
+      - labelme 的 polygon 要怎麼拿來訓練 YOLO？
+      - 座標要不要正規化？
+      - 要選哪一個偵測模型？
+      - EO 和 IR 要分開訓練嗎？
+      - 三類一起訓練，異常幾乎抓不到
+    look_at: 先確認模型要吃什麼格式、座標用什麼單位，再回頭看手上的標註差了哪些步驟
+    ask: 模型需要的標註格式，和你手上的標註差在哪裡？
+    techniques:
+      - id: to-yolo
+        name: 把頂點換成相對座標，再寫成 YOLO 的格式
+        pick: 先把標註換成 YOLO 的格式
+        tried: ['正規化', '除以.{0,4}(寬|高)', '轉(成|換).{0,4}(yolo|txt)']
+        why: YOLO 的座標是相對於影像寬高的比例，EO 和 IR 解析度不同，要各自換算
+        watch: 分割模型寫所有頂點，偵測模型寫中心點和寬高；類別編號的順序要和模型一致
+        code_hint: labelme 標註轉成 YOLO 格式
+      - id: small-first
+        name: 先用小模型、少量資料把流程跑通
+        pick: 先用小模型把流程跑通
+        tried: ['小模型', '跑通', 'epoch', '訓練(了|過)']
+        why: 流程沒問題之後，再換大模型或加大影像才知道進步來自哪裡
+        watch: 要看每一類的分數，不要只看平均
+        code_hint: 訓練 YOLO 並看各類別的分數
+      - id: two-stage
+        name: 拆成兩步：先找每一片模組，再判斷有沒有異常
+        pick: 拆成找模組和判斷異常兩步
+        tried: ['兩步', '兩階段', '分開做', '先找.{0,4}模組']
+        why: 正常模組抓得準、異常抓不到時，拆開可以各自改善
+        watch: 合併時同一片模組只能留一個類別，異常優先
+        code_hint: 兩個模型的結果合併：找模組和判斷異常分開做
+    solutions:
+      - name: 標註轉成 YOLO 格式
+        steps:
+          - {name: 取得影像寬高, any: ['imageWidth', '\.shape\[']}
+          - {name: 座標除以寬高, any: ['/\s*\(?\s*(W|H|w|h|n|width|height|img_w|img_h)\b']}
+          - {name: 組成一行, any: ['class_id\[', 'cls_id', '" "\.join']}
+          - {name: 寫檔, any: ['write_text\(', '\.write\(', 'savetxt\(']}
+      - name: 訓練並檢查每一類
+        steps:
+          - {name: 載入模型, any: ['YOLO\(']}
+          - {name: 訓練, any: ['\.train\(']}
+          - {name: 驗證, any: ['\.val\(']}
+          - {name: 看每一類的分數, any: ['\.maps', 'class_result\(', 'ap_class']}
+      - name: 合併兩個模型的結果
+        steps:
+          - {name: 取出正常模組, any: ['==\s*["'']solar_panel']}
+          - {name: 取出異常, any: ['!=\s*["'']solar_panel']}
+          - {name: 去掉同一片模組的重複框, any: ['intersection\(', 'iou\w*\(', '\biou\w*\s*[<>]']}
+          - {name: 合併, any: ['\w+\s*\+\s*\w*(defect|anomal)', 'extend\(']}
+    review_points: [座標轉換做了哪些事, 你怎麼選模型和影像尺寸, 哪個類別還沒學好]
+
+  - id: polygon
+    title: 多邊形與角點
+    phase: modeling
+    neighbors: [detector, tiou, labels, format]
+    lectures: [methods-07, methods-13]
+    keywords: [多邊形, 角點, 四邊形, 斜的, 歪的, 旋轉框, OBB, 分割, segmentation, 遮罩, mask, 外接矩形, minAreaRect, 四個點]
+    phrases:
+      - 模組是斜的，用矩形框會不會吃虧？
+      - 分割結果要怎麼變成四個點？
+      - 要用矩形框還是多邊形？
+      - 遮罩怎麼轉成多邊形？
+      - 旋轉框和一般的框差多少？
+    look_at: 先看模組在影像裡有多斜，正的矩形會多框到哪些地方
+    ask: 你的影像裡，模組大多是方正的，還是有明顯的旋轉或透視？
+    techniques:
+      - id: upper-bound
+        name: 把標註改成正矩形當成預測，算一次分數
+        pick: 先估算只用矩形最多能拿幾分
+        tried: ['上限', '標註.{0,8}當.{0,4}預測', 'GT.{0,8}當']
+        why: 這是矩形框能拿到的最高分，先算出來就知道值不值得換方法
+        watch: 分數接近滿分就不用換，力氣放在偵測準不準
+        code_hint: 計算兩個多邊形的重疊程度
+      - id: mask-to-quad
+        name: 從分割的遮罩找輪廓，再取最小的斜矩形
+        pick: 從遮罩取出四個角點
+        tried: ['遮罩', '輪廓', '分割', 'minAreaRect', '斜矩形']
+        why: 四個角點貼著模組，不會框到隔壁
+        watch: 座標要限制在影像範圍內，找不到輪廓的要跳過
+        code_hint: 從遮罩取出四個角點
+    solutions:
+      - name: 從遮罩取出四個角點
+        steps:
+          - {name: 找輪廓, any: ['findContours\(']}
+          - {name: 最小的斜矩形, any: ['minAreaRect\(']}
+          - {name: 換成四個角點, any: ['boxPoints\(']}
+    review_points: [什麼情況下矩形框就夠用, 怎麼得到四個角點, 怎麼確認換方法有進步]
+
+  - id: training
+    title: 訓練與除錯
+    phase: modeling
+    neighbors: [detector, augment, split, imbalance]
+    lectures: [methods-10]
+    keywords: [訓練, loss, 不下降, nan, 學習率, 過擬合, 欠擬合, 記憶體不夠, OOM, out of memory, batch, 梯度累積, 混合精度, 早停, 種子, CUDA]
+    phrases:
+      - loss 一直不下降怎麼辦？
+      - 顯示記憶體不夠怎麼辦？
+      - 訓練分數很高，驗證分數很低
+      - 訓練到一半 loss 變成 nan
+      - 每次訓練結果都不一樣
+    look_at: 先分清楚是資料、設定還是模型的問題，從最前面的環節開始確認
+    ask: 你的 loss 曲線長什麼樣子？是一開始就不動、慢慢變平，還是忽高忽低？
+    techniques:
+      - id: overfit-small
+        name: 用二十張左右的影像訓練，看模型能不能背下來
+        pick: 先看模型能不能背下一小批影像
+        tried: ['小子集', '少量.{0,4}(影像|資料)', '背下來', '過擬合.{0,6}小']
+        why: 連一小批都背不下來，代表資料或程式有錯，不是模型不夠強
+        watch: 背下來之後，還要把預測畫出來確認位置對得上
+        code_hint: 訓練 YOLO 並看各類別的分數
+      - id: reduce-memory
+        name: 調小 batch，再用梯度累積補回效果
+        pick: 先調小 batch
+        tried: ['batch', '梯度累積', '混合精度', 'fp16']
+        why: 省記憶體主要靠縮小 batch，累積幾步再更新，效果接近大的 batch
+        watch: 一次只改一個設定，才知道是哪一個有用
+      - id: check-inputs
+        name: 把送進模型前的影像和框畫出來
+        pick: 先檢查送進模型的資料
+        tried: ['畫.{0,8}(影像|框|標註)', '檢查.{0,6}(資料|標註|輸入)']
+        why: 類別編號、座標單位、通道順序錯了，loss 都會怪怪的
+        watch: 增強之後的影像也要看
+        code_hint: 把預測畫回影像檢查
+    solutions:
+      - name: 梯度累積的訓練迴圈
+        steps:
+          - {name: loss 除以累積步數, any: ['/\s*accum\w*']}
+          - {name: 反向傳播, any: ['\.backward\(']}
+          - {name: 每隔幾步更新, any: ['%\s*accum\w*']}
+          - {name: 更新並清除梯度, any: ['\.step\([\s\S]{0,60}zero_grad\(']}
+    review_points: [你怎麼找出問題在哪一段, 哪個設定改了有用, 怎麼判斷過擬合]
+
+  - id: reason
+    title: 根因文字
+    phase: modeling
+    neighbors: [score, labels, threshold]
+    lectures: [methods-09]
+    keywords: [根因文字, reason, 成因, 文字說明, BERTScore, 模板, 生成文字, 語言模型, snap, 描述, F1_TEXT]
+    phrases:
+      - reason 要怎麼產生？
+      - 根因文字的分數很低
+      - 要用語言模型寫 reason 嗎？
+      - 怎麼判斷異常的成因？
+      - reason 全部都一樣可以嗎？
+    look_at: 先看訓練集的 reason 有幾種寫法，它們和哪些條件一起出現
+    ask: 訓練集的 reason 一共有幾種不同的句子？你看得出和什麼有關嗎？
+    techniques:
+      - id: group-sentences
+        name: 把訓練集的 reason 歸成幾種成因，每種選一個代表句
+        pick: 先把訓練集的句子歸類
+        tried: ['歸類', '分類', '分成.{0,4}(種|群)', '模板', '代表句']
+        why: 計分是比語意，句子和訓練集的寫法接近比較有利，而且一定通順
+        watch: 少數成因影響很大，只要有一種完全答錯，文字分數就可能歸零
+        code_hint: 由判斷結果產生 reason 文字
+      - id: other-modality
+        name: 參考同編號的另一種影像有沒有異常
+        pick: 先看另一種影像有沒有線索
+        tried: ['另一.{0,4}(影像|模態)', '同編號', '對照.{0,4}(EO|IR)']
+        why: 官方 baseline 判斷成因時就用了另一種影像的偵測結果
+        watch: EO 和 IR 的座標不對齊，只能看有沒有、大概在哪裡
+    solutions:
+      - name: 由訓練集整理各成因的代表句
+        steps:
+          - {name: 收集 reason, any: ['\[["'']reason["'']\]', 'get\(["'']reason["'']']}
+          - {name: 依成因分組, any: ['cause\w*\(', 'groupby\(', 'defaultdict\(']}
+          - {name: 選出代表句, any: ['most_common\(', 'mode\(', 'idxmax\(']}
+    review_points: [你怎麼決定每個異常的成因, 為什麼少數成因特別重要, 怎麼在本機評估文字]
+
+  # ---------------------------------------------------------------- 提交
+  - id: threshold
+    title: 門檻與後處理
+    phase: submission
+    neighbors: [imbalance, score, tiou, format, errors]
+    lectures: [methods-08, methods-13]
+    keywords: [門檻, threshold, conf, 信心分數, confidence, 後處理, NMS, 重複的框, 誤報, 漏檢, precision, recall, 多送幾個框, 要輸出哪些框]
+    phrases:
+      - 信心門檻要設多少？
+      - 要怎麼在驗證集上試不同的門檻？
+      - 提交檔沒有 confidence，要怎麼決定輸出哪些框？
+      - 誤報太多怎麼辦？
+      - 同一片模組有兩個框怎麼處理？
+      - 多送一些框會不會比較好？
+    look_at: 先看你送出的框數和實際標註數差多少，再想多送和少送各會影響哪一邊
+    ask: 三個類別各送出了幾個框？和驗證集的標註數差多少？
+    techniques:
+      - id: per-class
+        name: 在驗證集上，每個類別各自找最好的門檻
+        pick: 每個類別各自找門檻
+        tried: ['分類別.{0,4}門檻', '(各自|每(個|一)類別?).{0,8}門檻', '掃.{0,4}門檻', '試.{0,6}門檻']
+        why: 每個類別的信心分數分布不同，用同一個門檻一定有一類吃虧
+        watch: 選分數穩定的區間，不要選單一最高點；不能用排行榜調
+        code_hint: 每個類別各自找信心門檻
+      - id: batch-value
+        name: 把候選框依分數排好，一批一批加，看命中率
+        pick: 一批一批加，看划不划算
+        tried: ['一批', '多送', '命中率']
+        why: 新增那一批的命中率要高於目前 F1 的一半，分數才會上升
+        watch: 排越後面的框命中率越低，不划算就停
+        code_hint: 判斷多送一批框划不划算
+      - id: remove-duplicate
+        name: 去掉同一片模組上重複或互相衝突的框
+        pick: 先去掉重複和衝突的框
+        tried: ['NMS', '去(掉|除).{0,4}重複', '重疊.{0,6}(刪|去)']
+        why: 同一片模組只有一個框能得分，多的那個還是計入分母
+        watch: 同一片模組有異常框時，正常模組的框要拿掉
+        code_hint: 計算兩個多邊形的重疊程度
+    solutions:
+      - name: 每個類別各自找門檻
+        steps:
+          - {name: 列出要試的門檻, any: ['arange\(', 'linspace\(', 'range\(']}
+          - {name: 每個類別分開處理, any: ['for\s+\w+\s+in\s+\w*(class|label)']}
+          - {name: 每個門檻算一次分數, any: ['score\w*\([^)]*\bt\w*\b', 'f1\w*\([^)]*\bt\w*\b']}
+          - {name: 選出最好的門檻, any: ['=\s*max\(', 'argmax\(', 'if\s+\w+\s*>\s*best']}
+      - name: 判斷多送一批划不划算
+        steps:
+          - {name: 目前的 F1, any: ['2\s*\*\s*\w*tp']}
+          - {name: 新一批的命中率, any: ['hit\w*[\s\S]{0,60}/\s*len\(']}
+          - {name: 和 F1 的一半比較, any: ['f1\w*\s*/\s*2', '0\.5\s*\*\s*f1', '>\s*f1\w*\s*\*\s*0\.5']}
+    review_points: [門檻高低各影響什麼, 你怎麼決定每個類別的門檻, 為什麼後處理要寫成程式]
+
+  - id: format
+    title: 提交檔格式
+    phase: submission
+    neighbors: [threshold, upload, polygon]
+    lectures: [methods-11, official-evalkit]
+    keywords: [提交檔, 退件, 格式, key, test_images.csv, json 格式, BOM, UTF-8, make_submission, 範本, 欄位名稱, NaN, float32, 編碼]
+    phrases:
+      - 提交檔一直被退件是什麼原因？
+      - 提交檔要怎麼寫？
+      - key 要寫什麼？
+      - 沒有偵測到東西的影像要怎麼填？
+      - json.dump 出現 float32 錯誤
+    look_at: 先看退件訊息說的是哪一種問題，再把提交檔和官方範本逐項對照
+    ask: 檢查工具印出的訊息是什麼？把它貼上來。
+    techniques:
+      - id: run-check
+        name: 用官方的檢查工具跑一次，看它列出哪些問題
+        pick: 先跑官方的格式檢查
+        tried: ['--check', 'make_submission', '檢查工具', '格式檢查']
+        why: 它會指出是哪個 key、哪個欄位有問題，比自己猜快
+        watch: 通過只代表格式正確，座標對不對還是要畫回影像看
+        code_hint: 用官方工具檢查提交檔
+      - id: compare-keys
+        name: 把提交檔的 key 和 test_images.csv 逐一比對
+        pick: 先比對影像的 key
+        tried: ['比對.{0,6}key', 'key.{0,6}(一樣|一致|比對)']
+        why: 多了資料夾名稱、大小寫或斜線不同，整份就會被退件
+        watch: 沒有預測的影像也可以放空的清單
+        code_hint: 產生提交檔並檢查格式
+    solutions:
+      - name: 產生提交檔並比對 key
+        steps:
+          - {name: 每個 key 放一份預測, any: ['\.get\(\w+,\s*\[\]\)', 'for\s+\w+\s+in\s+\w*key']}
+          - {name: 寫成 JSON, any: ['json\.dumps?\(']}
+          - {name: 重新讀回, any: ['json\.loads?\(']}
+          - {name: 比對 key, any: ['set\([^)]*\)\s*[-^!=]', '-\s*set\(']}
+    review_points: [最容易被退件的原因, 上傳前你會檢查哪幾件事, 格式通過之後還要確認什麼]
+
+  - id: upload
+    title: 上傳策略
+    phase: submission
+    neighbors: [format, rules, gap, records]
+    lectures: [methods-11, methods-13]
+    keywords: [上傳, 提交次數, 3 次, 最後一次, 最終提交, Public, Private, 排行榜規則, 最高分, 哪一份, 重傳]
+    phrases:
+      - 一天可以上傳幾次？
+      - 最後一次要傳哪一份？
+      - 排行榜是看最高分還是最後一次？
+      - 上傳次數要怎麼分配？
+      - 要怎麼確定傳的是同一份檔案？
+    look_at: 先確認最終成績是用哪一次提交計算，再想剩下的次數要用在哪裡
+    ask: 你今天還剩幾次？這一次上傳想確認什麼事？
+    techniques:
+      - id: local-first
+        name: 本機驗證有進步，才用掉一次上傳
+        pick: 先用本機驗證決定要不要傳
+        tried: ['本機.{0,8}(有進步|驗證|比較)']
+        why: 次數有限，而且排行榜只反映一部分測試影像
+        watch: 不要為了排行榜的小變動一直調參數
+        code_hint: 整理每次上傳的分數和改動
+      - id: confirm-file
+        name: 上傳前確認檔案和當時得分的是同一份
+        pick: 先確認檔案是不是同一份
+        tried: ['同一份', '比對.{0,4}檔案', 'sha256', '檔名.{0,4}記']
+        why: 最終成績看截止前最後一次有效提交，傳錯就沒有機會換回來
+        watch: 沒有驗證過的新版本，要早一點傳，留一次機會換回來
+        code_hint: 上傳前確認是不是同一份提交檔
+    solutions:
+      - name: 比對兩份提交檔
+        steps:
+          - {name: 讀兩份檔案, any: ['read_bytes\(', 'json\.loads?\([\s\S]{0,120}json\.loads?\(']}
+          - {name: 找出不同的影像, any: ['\]\s*!=\s*\w+', '==\s*\w+\.read_bytes', '!=\s*\w+\.get\(']}
+          - {name: 統計類別框數, any: ['Counter\(']}
+    review_points: [最終成績看哪一次提交, 你怎麼分配上傳次數, 上傳前要確認什麼]
+
+  # ---------------------------------------------------------------- 檢討
+  - id: errors
+    title: 錯誤分析
+    phase: review
+    neighbors: [threshold, gap, training, explore]
+    lectures: [methods-12, methods-13]
+    keywords: [錯誤分析, 漏抓, 誤報分析, 分數下降, 錯在哪, 看預測, 錯誤類型, 資料限制, 方法不好, 混淆矩陣]
+    phrases:
+      - 分數很低，不知道錯在哪裡
+      - 要怎麼做錯誤分析？
+      - 漏抓和誤報要先處理哪一個？
+      - 試了幾種方法分數都差不多
+      - 怎麼知道是方法不好還是資料的限制？
+    look_at: 先把錯誤分成幾種，不要只看總分
+    ask: 你看過的錯誤裡，漏抓、誤報、位置不準，哪一種最多？
+    techniques:
+      - id: draw-errors
+        name: 把標註和預測畫在同一張影像上，一張一張分類
+        pick: 先把預測畫出來分類
+        tried: ['畫.{0,8}(預測|影像|圖)', '看過.{0,6}(錯|預測)']
+        why: 漏抓、誤報和位置不準要用不同的方法改，看圖最快分出來
+        watch: 只看驗證集，不要看測試集來調整
+        code_hint: 把預測畫回影像檢查
+      - id: compare-groups
+        name: 比較有明顯異常和沒有明顯異常的模組，被標成異常的比例
+        pick: 先看漏抓的模組肉眼看不看得出來
+        tried: ['比例', '交叉', '看不出來']
+        why: 自己看也分不出來的，比較可能是資料的限制；看得出來卻漏掉，才是方法的問題
+        watch: 看圖時最好先遮住標籤，避免先入為主
+        code_hint: 比較兩組樣本被標成異常的比例
+    solutions:
+      - name: 比較兩組樣本的異常比例
+        steps:
+          - {name: 交叉統計, any: ['crosstab\(', 'groupby\(']}
+          - {name: 挑出漏抓的樣本, any: ['\(~\s*\w+', '&\s*\w+\[']}
+          - {name: 抽幾個看, any: ['\.sample\(', 'random\.sample\(']}
+    review_points: [你把錯誤分成哪幾種, 哪一種損失最多分, 下一步要先改什麼]
+
+  - id: gap
+    title: 本機與排行榜落差
+    phase: review
+    neighbors: [split, errors, upload, thermal]
+    lectures: [methods-12, methods-13]
+    keywords: [本機分數, 排行榜, leaderboard, public 分數, private 分數, 差很多, 落差, 分數不一致, 過度配合, shake]
+    phrases:
+      - 本機驗證分數和排行榜差很多
+      - Public 和 Private 差很多代表什麼？
+      - 本機很高，上傳卻很低
+      - 排行榜分數可以拿來調參數嗎？
+      - 名次突然掉很多
+    look_at: 先確認本機的驗證方式像不像真正的測試情況，再看是哪一項分數差最多
+    ask: 差距最大的是定位還是文字？本機的驗證集是怎麼切的？
+    techniques:
+      - id: check-leak
+        name: 檢查驗證集有沒有和訓練集來自同一個 group
+        pick: 先檢查驗證集有沒有洩漏
+        tried: ['洩漏', 'group', '重新切']
+        why: 同一次拍攝的影格分在兩邊，本機分數一定偏高
+        watch: 先依 group 重新切一次，看本機分數掉多少；如果異常只在少數幾組，分數還是可能偏高
+        code_hint: 驗證集切分：同一個 group 不能拆到兩邊
+      - id: check-domain
+        name: 比較訓練和測試影像的整體差異
+        pick: 先比較訓練和測試影像的差異
+        tried: ['分布.{0,6}(不同|不一樣)', '偽彩色', '測試.{0,8}(不同|不一樣)']
+        why: 測試集有訓練集沒有的影像形式時，本機分數反映不出來
+        watch: 只能看整體統計，處理方式要寫成固定的程式規則
+        code_hint: 判斷偽彩色影像並轉成灰階
+    review_points: [造成落差的可能原因, 你怎麼確認驗證集可信, 為什麼不該追著排行榜調整]
+
+  - id: records
+    title: 實驗紀錄與報告
+    phase: review
+    neighbors: [upload, errors, rules]
+    lectures: [methods-12]
+    keywords: [實驗紀錄, 紀錄, 報告, 程式審查, 重現, 消融, 文件, 整理, 說明文件, requirements, 檢討]
+    phrases:
+      - 實驗紀錄要怎麼寫？
+      - 要怎麼整理成報告？
+      - 程式審查要準備什麼？
+      - 報告要寫哪些內容？
+      - 我只有零散的分數紀錄
+    look_at: 先回想每一次改動當時想驗證什麼，結果有沒有回答那個問題
+    ask: 影響分數最大的一次改動是什麼？當時為什麼想這樣改？
+    techniques:
+      - id: experiment-table
+        name: 整理成一張表：改了什麼、為什麼、分數變多少
+        pick: 先整理一張改動和分數的表
+        tried: ['表格', '整理.{0,6}表', '試算表', 'excel']
+        why: 有了假設和結果，才看得出哪個改動真的有用，報告也能直接引用
+        watch: 一次改兩件事的要另外註明
+        code_hint: 整理每次上傳的分數和改動
+      - id: reproduce
+        name: 從乾淨的環境重跑一次，確認程式能重現
+        pick: 先確認程式可以重現
+        tried: ['重跑', '重現', 'requirements', 'colab']
+        why: 指定隊伍的程式要能在指定環境或 Colab 執行，跑不起來會影響名次
+        watch: 不要寫死本機路徑，套件版本和亂數種子要固定
+    solutions:
+      - name: 整理上傳紀錄並算差距
+        steps:
+          - {name: 建立表格, any: ['DataFrame\(', 'read_csv\(']}
+          - {name: 依時間排序, any: ['sort_values\(']}
+          - {name: 算和前一次的差距, any: ['\.diff\(', '\.shift\(']}
+          - {name: 輸出, any: ['to_csv\(', 'to_markdown\(', 'to_excel\(']}
+    review_points: [哪一次改動影響最大、為什麼, 有哪些試過但無效的方法, 如果重來會先做什麼]

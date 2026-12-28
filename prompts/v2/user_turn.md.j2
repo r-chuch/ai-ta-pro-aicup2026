@@ -1,0 +1,19 @@
+{% if kind == "more_hints" -%}
+（我按了「更多提示」，請給下一層的提示。）
+{% endif -%}
+{% if previous -%}
+【之前的對話】
+{% for p in previous -%}
+- Tier {{ p.tier }}｜{{ p.question }}｜你提示過：{{ p.hint }}
+{% endfor -%}
+（這一輪要給新的、更進一步的提示，不要重複你之前說過的話。）
+{% endif -%}
+【目前層級】Tier {{ tier }}（{{ tier_name }}）
+{% if question -%}
+【問題】{{ question }}
+{% endif -%}
+{% if thinking -%}
+【我的想法／已嘗試】{{ thinking }}
+{% else -%}
+【我的想法／已嘗試】（沒有填寫）
+{% endif -%}

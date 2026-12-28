@@ -1,0 +1,35 @@
+{% if topic -%}
+【目前的主題】{{ topic }}
+{% endif -%}
+{% if resume -%}
+【上次停在】{{ resume }}
+{% endif -%}
+{% if tried -%}
+【學生試過】{{ tried | join("、") }}
+{% endif -%}
+{% if hints -%}
+【你給過的提示】{{ hints | join("；") }}
+{% endif -%}
+{% if reference -%}
+【參考】{{ reference }}
+{% endif -%}
+{% if known -%}
+【系統已經附上的原文】{{ known }}（這件事學生已經看到了，不要叫他再去找）
+{% endif -%}
+【學生說】{{ student }}
+{% if idea and idea != student -%}
+【學生的想法】{{ idea }}
+{% endif -%}
+{% if focus -%}
+【這次要帶他看的】{{ focus }}
+{% endif -%}
+{% if name -%}
+【這次要給的做法】{{ name }}
+【為什麼有用】{{ why }}
+{% endif -%}
+{% if following -%}
+【系統會接著介紹的做法】{{ following }}
+{% endif -%}
+{% if ask -%}
+【最後要問的】{{ ask }}
+{% endif -%}

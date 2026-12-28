@@ -1,0 +1,32 @@
+id: E3
+title: labelme polygon 轉偵測器格式（完整走一次 Tier 1 → 2 → 3）
+phase: modeling
+triggers: ["polygon", "多邊形", "yolo", "labelme"]
+turns:
+  - tier: 1
+    kind: ask
+    question: labelme 的 polygon 要怎麼轉成 YOLO 的格式？
+    thinking: 我知道 YOLO 要 txt，但不知道座標怎麼算。
+    reply: |-
+      先確認兩件事：你要訓練偵測框模型還是分割模型？這決定 polygon 要轉成什麼。再打開一個標註 JSON，看看 points 用的是什麼座標、影像寬高記在哪裡。
+
+      **你用的模型要的是框還是多邊形？**
+  - tier: 2
+    kind: more_hints
+    thinking: 我要用偵測框。
+    reply: |-
+      偵測框的話，取 polygon 所有點 x、y 的最小值與最大值，就是外接矩形。YOLO 要的是 `class x_center y_center w h`，都要除以影像寬高、正規化到 0～1。EO 與 IR 解析度不同，寬高要各自讀。
+
+      **你打算從哪裡讀每張影像的寬高？**
+  - tier: 3
+    kind: more_hints
+    thinking: 我從 JSON 的 imageWidth 讀，但算出來的框位置怪怪的。
+    reply: |-
+      下面只示範「一個 polygon 轉成 YOLO 一行」的關鍵計算：
+      ```python
+      xs = [p[0] for p in shape["points"]]
+      ys = [p[1] for p in shape["points"]]
+      xc, yc = (min(xs) + max(xs)) / 2 / W, (min(ys) + max(ys)) / 2 / H
+      w, h = (max(xs) - min(xs)) / W, (max(ys) - min(ys)) / H
+      ```
+      你要自己補上：類別名稱對應編號、走過所有 shapes、寫出 txt。寫完後把框畫回影像上檢查，再把結果貼上來。

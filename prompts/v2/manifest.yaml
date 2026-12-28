@@ -1,0 +1,21 @@
+# Prompt v2：給小模型（qwen2.5:0.5b）的精簡版 system prompt。實驗版本，預設仍用 v1。
+version: v2
+created: 2026-12-27
+summary: 實驗版。system prompt 精簡成 5 條短規則（約 1.2k 字元，v1 約 2k），其餘檔案與 v1 相同。
+changes: >
+  system.md.j2：引導原則、依據規則、誠信規則、格式合併成 5 條；第 3 條加上「不要自己算或編數字」
+  （qwen2.5:0.5b 會算出「權重 0.7 ÷ 3 ≈ 0.233」）。tiers.yaml、示範、user_turn、重答模板與 v1 相同。
+
+hypothesis: >
+  0.5B 模型對長篇指示的遵守度差，規則短一點、少一點，遵守度可能比較高。
+
+result: >
+  2026-12-27，qwen2.5:0.5b、教學評估 26 案例／48 輪，v1 與 v2 各跑 3 次（data/eval/runs/）：
+  檢查前違規率 v1 31.9% / v2 30.5%；保底比例 18.1% / 20.1%；Tier 1 模型自己反問 70.7% / 73.3%；
+  重答成功率 43.2% / 34.0%。差距都在每次執行之間的波動範圍內，精簡 prompt 沒有明顯效果。
+  結論：0.5B 的瓶頸在模型能力而不是 prompt 長度；改善主要來自程式端的防線
+  （摘要式歷史、重新生成、repeat_penalty、新增的檢查規則），所以預設維持 v1。
+
+files:
+  system.md.j2: 5 條規則 + 目前狀態（Phase／層級指示）+ <context>。
+  其他: 與 v1 相同，見 prompts/v1/manifest.yaml。

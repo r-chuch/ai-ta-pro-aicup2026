@@ -1,0 +1,14 @@
+id: E7
+title: 學生沒有寫想法
+phase: any
+triggers: []
+when_no_thinking: true
+turns:
+  - tier: 1
+    kind: ask
+    question: 分數一直很低怎麼辦？
+    thinking: ""
+    reply: |-
+      在給方向之前，想先聽聽你的判斷：你覺得原因比較可能在資料、模型設定，還是評估方式？你已經試過什麼？
+
+      **先說一個你最懷疑的地方，以及你為什麼懷疑它，我們從那裡開始。**

@@ -1,0 +1,248 @@
+@import "tailwindcss";
+@import "highlight.js/styles/github.css";
+
+/* 設計 token：一個強調色（青綠）＋中性灰階；狀態色只用在徽章與提示。
+   文字色都在白、canvas、surface-2、accent-soft 上達到 WCAG AA 4.5:1（ink-3 最低 5.2:1）。 */
+@theme {
+  --font-sans: "Noto Sans TC", "Microsoft JhengHei UI", "PingFang TC", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
+
+  --color-canvas: #f6f7f8;
+  --color-surface: #ffffff;
+  --color-surface-2: #f1f3f4;
+  --color-line: #e2e5e8;
+  /* 輸入框邊框：與白底 3:1，看得出哪裡可以輸入（WCAG 1.4.11） */
+  --color-line-strong: #8c959f;
+  --color-ink: #1b1f23;
+  --color-ink-2: #4a5259;
+  --color-ink-3: #5d6670;
+
+  --color-accent: #0f766e;
+  --color-accent-strong: #0b5c56;
+  --color-accent-soft: #e6f4f2;
+
+  --color-success: #15803d;
+  --color-success-soft: #eaf6ee;
+  --color-warning: #a15c07;
+  --color-warning-soft: #fdf4e3;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdeceb;
+  --color-info: #2457a6;
+  --color-info-soft: #eaf1fb;
+
+  /* 便利貼：紙色、文字色、辨識用的深色。文字在紙色上 8:1 以上，深色標記在白底上 3:1 以上 */
+  --color-note-question: #fce1e8;
+  --color-note-question-ink: #7d1737;
+  --color-note-question-mark: #d6456d;
+  --color-note-idea: #fdf0b5;
+  --color-note-idea-ink: #5c4300;
+  --color-note-idea-mark: #b08300;
+  --color-note-attempt: #d9eafb;
+  --color-note-attempt-ink: #143f73;
+  --color-note-attempt-mark: #3478c6;
+  --color-note-hint: #d8f1df;
+  --color-note-hint-ink: #11492a;
+  --color-note-hint-mark: #2b8f55;
+  --color-note-reflection: #e8e1fa;
+  --color-note-reflection-ink: #432584;
+  --color-note-reflection-mark: #7a52cf;
+
+  --shadow-xs: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-note: 0 1px 1px rgb(16 24 40 / 0.06), 0 6px 10px -6px rgb(16 24 40 / 0.22);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tailwind v4 的 preflight 讓按鈕維持預設游標；可點的東西一律顯示手指 */
+button:not(:disabled),
+[role="button"],
+[role="tab"],
+summary,
+select:not(:disabled),
+label:has(> input[type="checkbox"]) {
+  cursor: pointer;
+}
+
+/* 鍵盤操作時統一的焦點框（滑鼠點擊不會出現） */
+:where(a, button, summary, [tabindex], [role="tab"]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* 「跳到主要內容」：平常隱藏，用 Tab 鍵時才出現 */
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -3rem;
+  z-index: 100;
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px;
+  background: var(--color-accent);
+  color: white;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.skip-link:focus {
+  top: 0.5rem;
+}
+
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--color-line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink-2);
+}
+
+/* TA 回覆的排版：16px、行高 1.8（中文長段落較好讀）、段落間距加大 */
+.prose-ta {
+  font-size: 1rem;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.prose-ta > * + * {
+  margin-top: 0.8em;
+}
+.prose-ta h1,
+.prose-ta h2,
+.prose-ta h3 {
+  font-weight: 600;
+  line-height: 1.45;
+  margin-top: 1.2em;
+}
+.prose-ta h3 {
+  font-size: 1.02em;
+}
+.prose-ta h1 {
+  font-size: 1.15em;
+}
+.prose-ta h2 {
+  font-size: 1.08em;
+}
+.prose-ta ul {
+  list-style: disc;
+  padding-left: 1.3em;
+}
+.prose-ta ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.prose-ta li + li {
+  margin-top: 0.3em;
+}
+.prose-ta li > ul,
+.prose-ta li > ol {
+  margin-top: 0.3em;
+}
+.prose-ta strong {
+  font-weight: 600;
+}
+.prose-ta a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-ta blockquote {
+  border-left: 3px solid var(--color-line);
+  padding-left: 0.8em;
+  color: var(--color-ink-2);
+}
+.prose-ta :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  padding: 0.05em 0.35em;
+}
+.prose-ta pre {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  line-height: 1.6;
+  background: #f7f8fa;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  padding: 0.75em 0.9em;
+  overflow-x: auto;
+}
+.prose-ta pre code.hljs {
+  background: transparent;
+  padding: 0;
+}
+.prose-ta table {
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.prose-ta th,
+.prose-ta td {
+  border: 1px solid var(--color-line);
+  padding: 0.3em 0.6em;
+}
+.prose-ta th {
+  background: var(--color-surface-2);
+  font-weight: 600;
+}
+.prose-ta .cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25em;
+  height: 1.25em;
+  margin: 0 0.1em;
+  padding: 0 0.25em;
+  border-radius: 4px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: 0.72em;
+  font-weight: 600;
+  vertical-align: 0.35em;
+  cursor: pointer;
+}
+.prose-ta .cite:hover,
+.prose-ta .cite:focus-visible {
+  background: var(--color-accent);
+  color: white;
+}
+
+/* 打字效果的游標（只是視覺效果：整段回覆都已通過檢查才送到前端） */
+.typing-caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  background: var(--color-accent);
+  animation: caret 1s steps(1) infinite;
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-caret::after {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

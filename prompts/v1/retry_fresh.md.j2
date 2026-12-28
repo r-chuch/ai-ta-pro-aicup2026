@@ -1,0 +1,8 @@
+【注意】你剛才的回答沒有通過檢查，原因：
+{% for v in violations -%}
+- {{ v.message }}
+{% endfor %}
+請重新回答上面這位學生，遵守 Tier {{ tier }}（{{ tier_name }}）的規則：
+{{ tier_instruction }}
+程式碼最多 {{ code_limit }} 行，不可以有完整的函式或類別定義，全文 {{ max_chars }} 字以內。
+不要道歉，也不要提到「檢查」，直接給出要對學生說的話。

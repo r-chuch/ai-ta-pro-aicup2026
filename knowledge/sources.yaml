@@ -1,0 +1,69 @@
+# AI TA 知識庫語料清單（白名單）。理由見 docs/adr/ADR-0003-corpus-boundary.md。
+# - path / glob 都相對於專案根目錄（設定 rag.corpus_root）。
+# - 只收官方公開文件與自寫的通用說明。不收自己的解法、實驗紀錄、測試集分析。
+# - ingest 時，路徑含 forbidden_path_parts 或程式內建黑名單（aicup_pv_v4、aicup_pv_optim、實作紀錄……）會直接拒絕。
+# - 修改後執行 `ai-ta ingest`，再跑 `ai-ta eval rag` 確認沒有退步。
+version: 1
+
+forbidden_path_parts: []
+
+sources:
+  - id: official-overview
+    title: 競賽簡介與評選辦法
+    path: knowledge/official/競賽簡介與評選辦法.md
+    loader: markdown
+    doc_type: [task, metric, timeline]
+    note: F1 = 0.7·F1(TIoU) + 0.3·F1(TEXT)、各階段日期
+
+  - id: official-rules
+    title: 競賽規則
+    path: knowledge/official/競賽規則.md
+    loader: markdown
+    doc_type: [rules]
+    note: 提交次數、外部資源、禁止手動修改測試結果
+
+  - id: official-dataset
+    title: 資料集補充說明
+    path: knowledge/official/資料集說明.md
+    loader: markdown
+    doc_type: [data, labels]
+    note: EO／IR 配對、類別、labelme polygon、reason 欄位
+
+  - id: official-evalkit
+    title: 官方評分說明（evaluation kit）
+    path: knowledge/official/官方評分說明.md
+    loader: markdown
+    doc_type: [metric, submission]
+    note: 提交格式、TIoU、配對、BERTScore 設定、邊界情況
+
+  - id: official-slides
+    title: 課程投影片
+    path: knowledge/official/課程投影片.md
+    loader: slides
+    doc_type: [methods, baseline]
+    note: PDF 抽出的純文字，用 SlideTextLoader 一頁一塊
+
+  - id: official-baseline
+    title: 官方 baseline README
+    path: knowledge/official/官方baseline說明.md
+    loader: markdown
+    doc_type: [baseline]
+    note: 官方原文
+
+  - id: curated-faq
+    glob: knowledge/curated/[a-z]*_*.md
+    loader: curated
+    doc_type: [faq]
+    note: 自寫 FAQ／名詞表（front matter 的 doc_type 會覆寫）
+
+  - id: curated-code
+    path: knowledge/curated/code/程式提示.md
+    loader: curated
+    doc_type: [code_hint]
+    note: 第二層用流程架構，第三層用整節；一般檢索會排除
+
+  - id: curated-methods
+    glob: knowledge/curated/methods/[0-9][0-9]_*.md
+    loader: curated
+    doc_type: [methods]
+    note: 自寫方法講義（寫作規範見該資料夾 README，README 本身不收）

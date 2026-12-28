@@ -1,0 +1,91 @@
+# ============================================================
+# 不上傳到 GitHub 的內容
+# 規則只對「還沒加入 git」的檔案有效；已經加入的要先執行 git rm --cached 檔名
+# ============================================================
+
+# ---- 1. 金鑰與個人設定 ----
+# 範本 .env.example 要上傳，讓別人知道有哪些設定
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---- 2. 對話紀錄與執行後產生的資料 ----
+# 對話紀錄（app.db）、知識庫索引、匯出檔、評估輸出、暫存檔，都可以重新產生
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+*.log
+
+# ---- 3. 課程教材與內部筆記 ----
+# 作業說明是課程教材，沒有取得公開許可；對其他同學專案的分析只供組內參考
+/docs
+/docs/Final Project.pdf
+/docs/Final_Project.md
+/docs/SheriffAustin_AI-TA.md
+/docs/Craft931226_ai-cup-guided-tutor.md
+/docs/r-chuch_ai-ta-aicup2026.md
+
+# ---- 4. 競賽資料、模型權重與影片 ----
+# 競賽資料集不能轉傳；權重和影片太大，GitHub 單檔上限是 100 MB
+/dataset/
+/datasets/
+*.pt
+*.pth
+*.onnx
+*.gguf
+*.safetensors
+*.mp4
+*.mov
+
+# ---- 5. 測試與評估 ----
+# 測試程式、題目、標註集、比較腳本和原始對話只留在本機；結論寫在 docs/評估報告.md
+# backend/src 裡的評估模組是主程式的一部分，不能忽略，否則程式無法啟動
+/backend/tests/
+/benchmark/
+/configs/test.yaml
+/frontend/e2e/
+*.test.ts
+*.test.tsx
+/scripts/compare_dialogues.py
+/scripts/compare_report.py
+/scripts/pressure_test.py
+e2e-shots/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ---- 6. Python ----
+# 虛擬環境用 scripts/setup.ps1 重建
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.mypy_cache/
+.ruff_cache/
+.import_linter_cache/
+
+# ---- 7. 前端 ----
+# 套件和建置結果用 scripts/setup.ps1 重建；package-lock.json 要上傳
+node_modules/
+/frontend/dist/
+*.tsbuildinfo
+.eslintcache
+
+# ---- 8. 編輯器、AI 工具與作業系統 ----
+.vscode/
+.idea/
+.claude/
+CLAUDE.md
+/.github/modernize/
+Thumbs.db
+desktop.ini
+.DS_Store
+~$*
+*.tmp
+*.bak
