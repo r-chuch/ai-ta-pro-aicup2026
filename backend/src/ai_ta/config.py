@@ -107,6 +107,7 @@ class TopicThresholds(BaseModel):
     switch_min_score: float = 0.66
     switch_margin: float = 0.06
     return_similarity: float = 0.82
+    technique_min_score: float = 1.0
 
 
 class IntegrityConfig(BaseModel):

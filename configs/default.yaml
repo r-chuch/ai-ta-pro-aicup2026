@@ -67,7 +67,7 @@ agent:
   max_retries: 2
   temperature: 0.3
   max_tokens: 420
-  topics: { topic_min_score: 0.60, switch_min_score: 0.66, switch_margin: 0.06, return_similarity: 0.82 }
+  topics: { topic_min_score: 0.60, switch_min_score: 0.66, switch_margin: 0.06, return_similarity: 0.82, technique_min_score: 1.0 }
   integrity: { semantic: true, min_similarity: 0.72, margin: 0.03 } # 換句話說的違規請求；20 句抓到 14 句，35 句正常問題沒有誤擋
 
 # 舊版流程（Stage 2 版本）：/dev 頁面與新舊比較使用

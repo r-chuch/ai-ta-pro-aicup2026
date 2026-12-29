@@ -54,6 +54,8 @@ class TurnSignals:
     effort_new: bool = False  # 和之前說過的、上一則提示都不一樣
     bad_result: bool = False  # 試過但結果不好
     wants_how: bool = False  # 想知道怎麼實作
+    technique: str = ""  # 學生打算做、或正在問的做法（techniques 的 id）；看不出來時是空的
+    how_question: str = ""  # 問「這個做法要怎麼進行」的那個分句；只問「接下來怎麼辦」時是空的
     fact_question: str = ""  # 求助的同時也問了事實（「總分怎麼算？我應該先做哪個？」）的那一句
     reasons: tuple[str, ...] = field(default=())  # 每個判斷的依據，給追蹤面板看
 

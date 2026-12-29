@@ -68,11 +68,20 @@ class HintBrief:
         }
 
 
+# 「不是門檻的問題」「跟 batch 沒有關係」：學生已經排除的方向。「是不是……？」還在猜，不算
+_RULED_OUT = re.compile(
+    r"(?<!是)不(?:是|在)[^，,。；;？?]{1,14}(?:的問題|的關係|的原因|造成|引起|害的)(?![^，,。；;]{0,3}[嗎？?])"
+    r"|(?:跟|和|與)[^，,。；;？?]{1,12}(?:無關|沒有?關係)(?![^，,。；;]{0,3}[嗎？?])", re.I)
+
+
+def ruled_out(quote: str) -> list[str]:
+    return [m.group(0) for m in _RULED_OUT.finditer(quote)]
+
+
 def attempted(topic: Topic, memory: HintMemory, signals: TurnSignals) -> list[Technique]:
-    """學生實際試過的技巧（只是想到、還沒做的不算）。"""
-    quotes = [e.quote for e in memory.efforts if e.kind is Effort.ATTEMPT]
-    if signals.effort is Effort.ATTEMPT:
-        quotes.append(signals.effort_quote)
+    """學生實際試過、或說已經排除的技巧（只是想到、還沒做的不算）。"""
+    said = [*memory.efforts, PastEffort(signals.effort, signals.effort_quote)]
+    quotes = [q for e in said for q in ([e.quote] if e.kind is Effort.ATTEMPT else ruled_out(e.quote))]
     return [t for t in topic.techniques if any(t.mentioned_in(q) for q in quotes)]
 
 
@@ -89,14 +98,19 @@ def planned(topic: Topic, memory: HintMemory, signals: TurnSignals) -> list[Tech
 
 def choose_technique(topic: Topic, tier: int, signals: TurnSignals, memory: HintMemory, text: str = "") -> Technique:
     """第 2、3 層要給的技巧：優先接著學生自己的做法；試過而且效果不好就換一個沒試過的。"""
-    if signals.wants_how and not signals.effort_quote:  # 「過採樣要怎麼寫？」：直接講他問的那一個
-        asked = next((t for t in topic.techniques if t.mentioned_in(text)), None)
+    # 「過採樣要怎麼寫？」：直接講他問的那一個，就算他正在做或做過也一樣
+    if question := signals.how_question or (text if signals.wants_how and not signals.effort_quote else ""):
+        asked = next((t for t in topic.techniques if t.mentioned_in(question)), None)
         if asked is not None:
             return asked
     tried = attempted(topic, memory, signals)
+    named = topic.technique(signals.technique)  # 沒有明說名稱，但意思最像的那一個
+    if named is not None and signals.wants_how and named not in tried:
+        return named
     given = [topic.technique(tid) for _, tid in memory.given]
     given_here = {tid for lv, tid in memory.given if lv == tier}
-    now = [t for t in topic.techniques if t.mentioned_in(signals.effort_quote or "")]
+    now = [t for t in topic.techniques if (t == named or t.mentioned_in(signals.effort_quote or ""))
+           and not any(t.mentioned_in(q) for q in ruled_out(signals.effort_quote))]
 
     if now and not signals.bad_result and not (signals.effort is Effort.ATTEMPT and tier == 2):
         return now[0]  # 他正在做或想做這個：幫他往下走
@@ -121,9 +135,15 @@ def choose_pair(topic: Topic, signals: TurnSignals, memory: HintMemory) -> tuple
     return tuple(order[:2])
 
 
+def named_by_student(topic: Topic, signals: TurnSignals) -> Technique | None:
+    """學生這一則說的做法：先看有沒有明確的字眼，再看意思最像的。"""
+    said = next((t for t in topic.techniques if t.mentioned_in(signals.effort_quote or "")), None)
+    return said or topic.technique(signals.technique)
+
+
 def technique_to_confirm(topic: Topic, signals: TurnSignals, memory: HintMemory, text: str = "") -> Technique:
     """學生正在進行某個做法時，提醒的是那個做法要注意的事：這次提到的優先，其次是剛給的。"""
-    now = next((t for t in topic.techniques if t.mentioned_in(signals.effort_quote or "")), None)
+    now = named_by_student(topic, signals)
     last = topic.technique(memory.given[-1][1]) if memory.given else None
     return now or last or choose_technique(topic, 2, signals, memory, text)
 
@@ -148,6 +168,8 @@ def build_brief(
         choices = choose_pair(topic, signals, memory)
     elif tier >= 2 and decision.approach == Approach.CONFIRM.value:
         technique = technique_to_confirm(topic, signals, memory, text)
+    elif decision.approach == Approach.CONFIRM.value:  # 第 1 層不主動說做法；學生自己說的，就提醒那個做法要注意的事
+        technique = named_by_student(topic, signals)
     elif tier >= 2 and decision.approach == Approach.NARROW.value and memory.given and signals.effort_quote == "":
         technique = topic.technique(memory.given[-1][1])  # 只縮小範圍，不換到別的做法
     elif tier >= 2:

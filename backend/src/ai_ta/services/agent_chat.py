@@ -273,7 +273,11 @@ class AgentChatService:
         def view(t: QuestionThread) -> ThreadView:
             records = self.learning.list_signals(t.id)
             replies = [x.assistant_text for x in turns[t.id] if x.assistant_text]
-            return ThreadView(thread_id=t.id, title=t.title, topic_id=states[t.id].topic_id, tier=int(t.current_tier),
+            # 討論可能已經延伸到別的主題，接下來的「還是不懂」要接在最近談的那個
+            latest = next((r.topic_id for r in reversed(records)
+                           if r.topic_id and r.rule not in ("", "R1", "R2")), None)
+            return ThreadView(thread_id=t.id, title=t.title, topic_id=latest or states[t.id].topic_id,
+                              tier=int(t.current_tier),
                               efforts=tuple(r.effort_quote for r in records if r.effort_quote),
                               last_reply=replies[-1] if replies else "")
 
@@ -436,10 +440,11 @@ class AgentChatService:
         return TurnNotes(topic_id=t.topic.id, question=question[:300], hint=t.hint_note, hint_tier=tier)
 
     def _reflection_owner(self, session: Session, topic_id: str) -> str | None:
-        """反思要接在哪一題的便利貼後面：這個對話裡同主題最近的一題。"""
+        """反思要接在哪一題的便利貼後面：這個對話裡同主題（或談到這個主題）最近的一題。"""
         states = {s.thread_id: s for s in self.learning.list_states()}
         mine = [t for t in self.threads.list_by_session(session.id)
-                if (st := states.get(t.id)) and st.kind == "guide" and st.topic_id == topic_id]
+                if (st := states.get(t.id)) and st.kind == "guide" and (st.topic_id == topic_id or any(
+                    r.topic_id == topic_id and r.rule != "R2" for r in self.learning.list_signals(t.id)))]
         return max(mine, key=lambda t: t.opened_at).id if mine else None
 
     def _close_if_done(self, thread: QuestionThread, kind: str, decision: TierDecision) -> QuestionThread:
